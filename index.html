@@ -1,0 +1,1705 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ruang Diary</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Quicksand:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background 0.45s ease, color 0.35s ease;
+    }
+
+    body.theme-auth {
+      background: linear-gradient(135deg, #fdf2f8 0%, #eef2ff 50%, #ecfeff 100%);
+      color: #1e293b;
+    }
+
+    body.theme-female {
+      background: linear-gradient(180deg, #ffe4f1 0%, #f7e6ff 38%, #dff4ff 78%, #d1f5ee 100%);
+      color: #4a2346;
+      font-family: 'Quicksand', 'Inter', sans-serif;
+    }
+
+    body.theme-male {
+      background: linear-gradient(180deg, #071124 0%, #0d1f3c 42%, #112d4e 78%, #0c3b52 100%);
+      color: #e6f4ff;
+      font-family: 'Inter', sans-serif;
+    }
+
+    body.theme-master {
+      background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+      color: #0f172a;
+    }
+
+    .glass-card {
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      transition: all 0.25s ease;
+    }
+
+    body.theme-female .glass-card {
+      background: rgba(255, 255, 255, 0.76);
+      border: 1px solid rgba(244, 114, 182, 0.28);
+      box-shadow: 0 10px 30px rgba(236, 72, 153, 0.12);
+    }
+
+    body.theme-male .glass-card {
+      background: rgba(15, 29, 54, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      box-shadow: 0 12px 32px rgba(2, 6, 23, 0.45);
+    }
+
+    body.theme-master .glass-card {
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-10px) rotate(4deg); }
+    }
+
+    @keyframes dolphinArc {
+      0%, 100% { transform: translateY(0) translateX(0) rotate(-6deg); }
+      50% { transform: translateY(-16px) translateX(8px) rotate(8deg); }
+    }
+
+    @keyframes driftPetal {
+      0% { transform: translateY(-10vh) translateX(0) rotate(0deg); opacity: 0; }
+      15% { opacity: 0.85; }
+      85% { opacity: 0.85; }
+      100% { transform: translateY(105vh) translateX(40px) rotate(260deg); opacity: 0; }
+    }
+
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.25; transform: scale(0.85); }
+      50% { opacity: 0.95; transform: scale(1.2); }
+    }
+
+    .float-slow { animation: floatSlow 5.5s ease-in-out infinite; }
+    .dolphin-jump { animation: dolphinArc 4.2s ease-in-out infinite; }
+
+    .ambient-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+
+    .petal {
+      position: absolute;
+      top: -40px;
+      border-radius: 60% 40% 60% 40%;
+      animation: driftPetal linear infinite;
+    }
+
+    .star-dot {
+      position: absolute;
+      border-radius: 9999px;
+      animation: twinkle ease-in-out infinite;
+    }
+
+    .btn-primary-female {
+      background: linear-gradient(135deg, #ec4899, #a855f7);
+      color: #ffffff;
+    }
+    .btn-primary-female:hover { filter: brightness(1.06); }
+
+    .btn-primary-male {
+      background: linear-gradient(135deg, #0ea5e9, #10b981);
+      color: #04101f;
+    }
+    .btn-primary-male:hover { filter: brightness(1.08); }
+
+    .tab-btn {
+      white-space: nowrap;
+      transition: all 0.2s ease;
+    }
+    body.theme-female .tab-btn.active {
+      background: linear-gradient(135deg, #ec4899, #c084fc);
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(236, 72, 153, 0.28);
+    }
+    body.theme-male .tab-btn.active {
+      background: linear-gradient(135deg, #0ea5e9, #10b981);
+      color: #04101f;
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.35);
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .modal-backdrop {
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(6px);
+    }
+  </style>
+</head>
+<body class="theme-auth">
+  <div id="ambientLayer" class="ambient-layer"></div>
+
+  <main id="appRoot" class="relative z-10 max-w-5xl mx-auto px-4 py-6 pb-16"></main>
+
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full text-sm font-semibold shadow-xl bg-slate-900 text-white opacity-0 pointer-events-none transition-all duration-300 text-center max-w-[90vw]"></div>
+
+  <div id="modalRoot" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop"></div>
+
+  <script>
+    // =========================================================================
+    // KONFIGURASI SUPABASE & ATURAN SISTEM
+    // =========================================================================
+    const SUPABASE_URL = 'https://hwvjnxmjnxwtomadrlad.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_lb9VzTs0Cj1860K4eVz5Hg_CFZPsebY';
+    const STORAGE_BUCKET = 'portal-media';
+    const APEX_HUB_URL = 'https://sabathuza.github.io/apex-hub/';
+
+    // Ganti PIN Master ini sebelum dipublikasikan ke orang lain
+    const MASTER_NAME = 'master';
+    const MASTER_PIN = '1312611';
+
+    const MAX_ACCOUNTS = 10;
+    const MAX_STORAGE_MB_PER_USER = 90;
+    const FREE_MONSTER_SLOTS = 3;
+    const COIN_TIERS = [150, 300, 500, 750];
+    const DIAMOND_TIERS = [8, 15, 25, 35];
+
+    const RANDOM_PREFIX = ['Lumora', 'Aether', 'Koralis', 'Zephyra', 'Ignis', 'Noxie', 'Solara', 'Vortex', 'Fluffy', 'Crysta', 'Bram', 'Kaito', 'Sora', 'Mochi', 'Astra', 'Pyro'];
+    const RANDOM_SUFFIX = ['Bintang', 'Api', 'Bayangan', 'Ombak', 'Angin', 'Kristal', 'Petir', 'Awan', 'Rimba', 'Nova', 'Drago', 'Komet', 'Surya', 'Embun'];
+
+    const MINI_GAMES = [
+      'Tebak Warna', 'Tangkap Buah', 'Memori Kartu', 'Susun Kata', 'Tepuk Gelembung',
+      'Lompat Awan', 'Tebak Angka', 'Cepat Klik', 'Puzzle Geser', 'Rintangan Mini',
+      'Hitung Kilat', 'Samakan Ikon', 'Labirin Kecil', 'Tangkap Bintang', 'Refleks Kilat'
+    ];
+
+    const RELAX_SOUNDS = [
+      { id: 'rain', name: 'Hujan Lembut', icon: '🌧️', vol: 0 },
+      { id: 'waves', name: 'Ombak Pantai', icon: '🌊', vol: 0 },
+      { id: 'forest', name: 'Angin Hutan', icon: '🍃', vol: 0 },
+      { id: 'night', name: 'Malam Tenang', icon: '🌙', vol: 0 }
+    ];
+
+    let sb = null;
+    try {
+      if (window.supabase && typeof window.supabase.createClient === 'function') {
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      }
+    } catch (err) {
+      console.warn('Supabase init warning:', err);
+    }
+
+    // =========================================================================
+    // STATE APLIKASI
+    // =========================================================================
+    const state = {
+      view: 'auth', // 'auth' | 'portal' | 'master'
+      authTab: 'login', // 'login' | 'register' | 'forgot'
+      portalTab: 'home', // 'home' | 'monsters' | 'apex' | 'play' | 'settings'
+      masterMediaFilter: 'all', // 'all' | 'monster' | 'photo' | 'video' | 'voice' | 'diary'
+      selectedMood: '😊',
+      loading: false,
+      busyText: '',
+      totalAccountCount: 0,
+      currentUser: null,
+      diaries: [],
+      monsters: [],
+      mediaItems: [],
+      // Master state
+      masterUsers: [],
+      masterDiaries: [],
+      masterMonsters: [],
+      masterMedia: [],
+      masterLogs: []
+    };
+
+    // Procedural ambient audio (ringan, tanpa MP3)
+    let audioCtx = null;
+    const soundNodes = {};
+
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function setAmbientSoundVolume(soundId, percent) {
+      const s = RELAX_SOUNDS.find(x => x.id === soundId);
+      if (s) s.vol = percent;
+      if (!percent) {
+        if (soundNodes[soundId] && soundNodes[soundId].gain) {
+          soundNodes[soundId].gain.gain.value = 0;
+        }
+        return;
+      }
+      ensureAudioCtx();
+      if (!audioCtx) return;
+
+      if (!soundNodes[soundId]) {
+        const bufferSize = audioCtx.sampleRate * 2;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        let lastOut = 0;
+        for (let i = 0; i < bufferSize; i++) {
+          const white = Math.random() * 2 - 1;
+          if (soundId === 'rain') {
+            data[i] = white * 0.35;
+          } else {
+            data[i] = (lastOut + 0.02 * white) / 1.02;
+            lastOut = data[i];
+            data[i] *= 2.4;
+          }
+        }
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+        noise.loop = true;
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = soundId === 'night' ? 'lowpass' : 'bandpass';
+        filter.frequency.value = soundId === 'rain' ? 1400 : (soundId === 'waves' ? 360 : (soundId === 'forest' ? 680 : 210));
+        filter.Q.value = 0.7;
+
+        const gain = audioCtx.createGain();
+        gain.gain.value = 0;
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        noise.start();
+        soundNodes[soundId] = { noise, filter, gain };
+      }
+      soundNodes[soundId].gain.gain.value = (percent / 100) * 0.16;
+    }
+
+    // =========================================================================
+    // HELPER FUNCTIONS
+    // =========================================================================
+    function getSlotCost(targetSlotNumber) {
+      if (targetSlotNumber <= FREE_MONSTER_SLOTS) {
+        return { isFree: true, coins: 0, diamonds: 0 };
+      }
+      const paidIdx = targetSlotNumber - FREE_MONSTER_SLOTS - 1;
+      const coins = paidIdx < COIN_TIERS.length
+        ? COIN_TIERS[paidIdx]
+        : COIN_TIERS[COIN_TIERS.length - 1] + (paidIdx - (COIN_TIERS.length - 1)) * 250;
+      const diamonds = paidIdx < DIAMOND_TIERS.length
+        ? DIAMOND_TIERS[paidIdx]
+        : DIAMOND_TIERS[DIAMOND_TIERS.length - 1] + (paidIdx - (DIAMOND_TIERS.length - 1)) * 12;
+      return { isFree: false, coins, diamonds };
+    }
+
+    function generateRandomMonsterName() {
+      const p = RANDOM_PREFIX[Math.floor(Math.random() * RANDOM_PREFIX.length)];
+      const s = RANDOM_SUFFIX[Math.floor(Math.random() * RANDOM_SUFFIX.length)];
+      return `${p} ${s}`;
+    }
+
+    async function hashPin(pin) {
+      const text = 'portal_pin_v1:' + String(pin).trim();
+      if (window.crypto && window.crypto.subtle) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+      // Fallback hash sederhana jika subtle crypto tidak tersedia
+      let h = 0;
+      for (let i = 0; i < text.length; i++) {
+        h = ((h << 5) - h) + text.charCodeAt(i);
+        h |= 0;
+      }
+      return 'fb_' + Math.abs(h).toString(16);
+    }
+
+    function formatDateID(iso) {
+      if (!iso) return '-';
+      try {
+        return new Date(iso).toLocaleDateString('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      } catch {
+        return String(iso).slice(0, 16);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.opacity = '1';
+      el.style.transform = 'translate(-50%, -6px)';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translate(-50%, 0)';
+      }, 3200);
+    }
+
+    function openModal(html) {
+      const modal = document.getElementById('modalRoot');
+      modal.innerHTML = html;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('modalRoot');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      modal.innerHTML = '';
+    }
+
+    function setLoading(flag, text = 'Memuat...') {
+      state.loading = flag;
+      state.busyText = text;
+      render();
+    }
+
+    function safeSaveSession(userId) {
+      try {
+        if (userId) localStorage.setItem('portal_session_uid', userId);
+        else localStorage.removeItem('portal_session_uid');
+      } catch {}
+    }
+
+    function safeLoadSession() {
+      try {
+        return localStorage.getItem('portal_session_uid');
+      } catch {
+        return null;
+      }
+    }
+
+    // =========================================================================
+    // SUPABASE DATA ACCESS
+    // =========================================================================
+    async function logActivity(userName, action) {
+      if (!sb) return;
+      try {
+        await sb.from('portal_logs').insert({ user_name: userName, action });
+      } catch (e) {
+        console.warn('Log error:', e);
+      }
+    }
+
+    async function refreshAccountCount() {
+      if (!sb) return;
+      try {
+        const { count, error } = await sb.from('portal_users').select('id', { count: 'exact', head: true });
+        if (!error && typeof count === 'number') state.totalAccountCount = count;
+      } catch {}
+    }
+
+    async function loadUserWorkspace(userId) {
+      if (!sb) return false;
+      const { data: userRow, error: uErr } = await sb.from('portal_users').select('*').eq('id', userId).maybeSingle();
+      if (uErr || !userRow) return false;
+
+      const [diariesRes, monstersRes, mediaRes] = await Promise.all([
+        sb.from('portal_diaries').select('*').eq('owner_id', userId).order('created_at', { ascending: false }),
+        sb.from('portal_monsters').select('*').eq('owner_id', userId).order('created_at', { ascending: true }),
+        sb.from('portal_media').select('*').eq('owner_id', userId).order('created_at', { ascending: false })
+      ]);
+
+      state.currentUser = userRow;
+      state.diaries = diariesRes.data || [];
+      state.monsters = monstersRes.data || [];
+      state.mediaItems = mediaRes.data || [];
+      return true;
+    }
+
+    async function loadMasterData() {
+      if (!sb) return;
+      const [uRes, dRes, mRes, medRes, lRes] = await Promise.all([
+        sb.from('portal_users').select('*').order('created_at', { ascending: false }),
+        sb.from('portal_diaries').select('*').order('created_at', { ascending: false }),
+        sb.from('portal_monsters').select('*').order('created_at', { ascending: false }),
+        sb.from('portal_media').select('*').order('created_at', { ascending: false }),
+        sb.from('portal_logs').select('*').order('created_at', { ascending: false }).limit(80)
+      ]);
+      state.masterUsers = uRes.data || [];
+      state.masterDiaries = dRes.data || [];
+      state.masterMonsters = mRes.data || [];
+      state.masterMedia = medRes.data || [];
+      state.masterLogs = lRes.data || [];
+      state.totalAccountCount = state.masterUsers.length;
+    }
+
+    async function uploadToBucket(ownerId, folder, file) {
+      const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const cleanName = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      const path = `${ownerId}/${folder}/${cleanName}`;
+      const { error } = await sb.storage.from(STORAGE_BUCKET).upload(path, file, {
+        cacheControl: '3600',
+        upsert: false
+      });
+      if (error) throw error;
+      const { data } = sb.storage.from(STORAGE_BUCKET).getPublicUrl(path);
+      return { path, publicUrl: data.publicUrl };
+    }
+
+    async function deleteFromBucket(filePath) {
+      if (!sb || !filePath) return;
+      try {
+        await sb.storage.from(STORAGE_BUCKET).remove([filePath]);
+      } catch (e) {
+        console.warn('Storage remove warning:', e);
+      }
+    }
+
+    async function recalcUserStorage(ownerId, deltaMB) {
+      const target = state.currentUser && state.currentUser.id === ownerId
+        ? state.currentUser
+        : state.masterUsers.find(u => u.id === ownerId);
+      const nextMB = Math.max(0, Number(((Number(target ? target.storage_mb : 0)) + deltaMB).toFixed(2)));
+      if (sb) {
+        await sb.from('portal_users').update({ storage_mb: nextMB }).eq('id', ownerId);
+      }
+      if (state.currentUser && state.currentUser.id === ownerId) {
+        state.currentUser.storage_mb = nextMB;
+      }
+    }
+
+    // =========================================================================
+    // AMBIENT & FRAMELESS HERO TREES
+    // =========================================================================
+    function renderAmbient() {
+      const layer = document.getElementById('ambientLayer');
+      if (state.view === 'portal' && state.currentUser) {
+        if (state.currentUser.gender === 'female') {
+          let html = '';
+          const colors = ['#f9a8d4', '#fbcfe8', '#e9d5ff', '#bae6fd', '#fde68a'];
+          for (let i = 0; i < 14; i++) {
+            const left = (i * 7.3) % 98;
+            const dur = 10 + (i % 6) * 2.2;
+            const delay = (i * 1.1) % 8;
+            const size = 10 + (i % 4) * 4;
+            html += `<div class="petal" style="left:${left}%; width:${size}px; height:${size * 0.75}px; background:${colors[i % colors.length]}; animation-duration:${dur}s; animation-delay:${delay}s;"></div>`;
+          }
+          layer.innerHTML = html;
+          return;
+        }
+        let html = '';
+        for (let i = 0; i < 24; i++) {
+          const left = (i * 4.7 + 2) % 98;
+          const top = (i * 9.3 + 4) % 94;
+          const size = 2 + (i % 3);
+          const dur = 2.5 + (i % 5) * 0.9;
+          const delay = (i * 0.4) % 3;
+          html += `<div class="star-dot" style="left:${left}%; top:${top}%; width:${size}px; height:${size}px; background:${i % 2 === 0 ? '#38bdf8' : '#34d399'}; animation-duration:${dur}s; animation-delay:${delay}s;"></div>`;
+        }
+        layer.innerHTML = html;
+        return;
+      }
+      layer.innerHTML = '';
+    }
+
+    function renderFemaleHeroIllustration() {
+      return `
+        <div class="relative w-full flex flex-col items-center justify-center py-1 select-none">
+          <div class="relative w-64 h-44 sm:w-80 sm:h-52 flex items-center justify-center">
+            <svg viewBox="0 0 320 220" class="w-full h-full drop-shadow-md float-slow" aria-label="Pohon Keajaiban Berbunga">
+              <defs>
+                <radialGradient id="canopyPink" cx="50%" cy="40%" r="60%">
+                  <stop offset="0%" stop-color="#fbcfe8" />
+                  <stop offset="55%" stop-color="#f472b6" />
+                  <stop offset="100%" stop-color="#c084fc" />
+                </radialGradient>
+              </defs>
+              <path d="M148 210 Q152 155 144 122 L176 122 Q168 155 174 210 Z" fill="#9d5c63" />
+              <path d="M160 135 Q130 112 118 98" stroke="#9d5c63" stroke-width="6" stroke-linecap="round" fill="none" />
+              <path d="M162 135 Q190 112 204 98" stroke="#9d5c63" stroke-width="6" stroke-linecap="round" fill="none" />
+              <circle cx="160" cy="82" r="56" fill="url(#canopyPink)" opacity="0.96" />
+              <circle cx="110" cy="100" r="36" fill="#f9a8d4" opacity="0.94" />
+              <circle cx="212" cy="100" r="36" fill="#d8b4fe" opacity="0.94" />
+              <circle cx="132" cy="56" r="30" fill="#fde2f3" opacity="0.92" />
+              <circle cx="192" cy="60" r="28" fill="#f5d0fe" opacity="0.92" />
+              <g font-size="16">
+                <text x="116" y="106">🍓</text>
+                <text x="152" y="72">🍓</text>
+                <text x="192" y="96">🍓</text>
+                <text x="142" y="114">🌸</text>
+                <text x="178" y="64">✨</text>
+                <text x="100" y="76">🌸</text>
+              </g>
+            </svg>
+            <span class="absolute -left-2 bottom-4 text-3xl sm:text-4xl dolphin-jump" style="filter: hue-rotate(150deg) saturate(1.4);">🐬</span>
+            <span class="absolute left-6 -bottom-1 text-2xl dolphin-jump" style="animation-delay:0.8s; filter: hue-rotate(280deg) saturate(1.5);">🐬</span>
+            <span class="absolute right-6 bottom-0 text-2xl dolphin-jump" style="animation-delay:1.4s; filter: hue-rotate(45deg) saturate(1.6);">🐬</span>
+            <span class="absolute -right-2 bottom-6 text-3xl sm:text-4xl dolphin-jump" style="animation-delay:2.1s; filter: hue-rotate(190deg) saturate(1.4);">🐬</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMaleHeroIllustration() {
+      return `
+        <div class="relative w-full flex flex-col items-center justify-center py-1 select-none">
+          <div class="relative w-64 h-44 sm:w-80 sm:h-52 flex items-center justify-center">
+            <svg viewBox="0 0 320 220" class="w-full h-full drop-shadow-lg float-slow" aria-label="Pohon Kristal Energi">
+              <defs>
+                <radialGradient id="canopyCyan" cx="50%" cy="40%" r="60%">
+                  <stop offset="0%" stop-color="#67e8f9" />
+                  <stop offset="55%" stop-color="#0ea5e9" />
+                  <stop offset="100%" stop-color="#065f46" />
+                </radialGradient>
+                <linearGradient id="trunkDark" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#334155" />
+                  <stop offset="100%" stop-color="#0f172a" />
+                </linearGradient>
+              </defs>
+              <ellipse cx="160" cy="206" rx="78" ry="10" fill="#0ea5e9" opacity="0.28" />
+              <path d="M148 206 L154 118 L168 118 L174 206 Z" fill="url(#trunkDark)" />
+              <path d="M158 138 L118 98" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" opacity="0.7" />
+              <path d="M164 138 L206 96" stroke="#34d399" stroke-width="3" stroke-linecap="round" opacity="0.7" />
+              <polygon points="160,18 228,88 198,128 122,128 92,88" fill="url(#canopyCyan)" opacity="0.88" />
+              <polygon points="160,34 204,88 160,124 116,88" fill="#bae6fd" opacity="0.25" />
+              <polygon points="104,72 134,94 114,122 80,104" fill="#0284c7" opacity="0.85" />
+              <polygon points="216,72 242,104 208,122 188,94" fill="#10b981" opacity="0.82" />
+              <circle cx="160" cy="64" r="5" fill="#e0f2fe" />
+              <circle cx="122" cy="96" r="4" fill="#6ee7b7" />
+              <circle cx="198" cy="94" r="4" fill="#7dd3fc" />
+              <g font-size="15">
+                <text x="152" y="102">⚡</text>
+                <text x="116" y="64">💎</text>
+                <text x="190" y="68">🛡️</text>
+              </g>
+            </svg>
+            <span class="absolute left-0 bottom-5 text-2xl sm:text-3xl dolphin-jump" style="filter: drop-shadow(0 0 8px rgba(56,189,248,0.8));">🐉</span>
+            <span class="absolute right-1 bottom-6 text-2xl sm:text-3xl dolphin-jump" style="animation-delay:1.1s; filter: drop-shadow(0 0 8px rgba(52,211,153,0.8));">🦅</span>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // VIEW: AUTH
+    // =========================================================================
+    function renderAuth() {
+      const remaining = Math.max(0, MAX_ACCOUNTS - state.totalAccountCount);
+      return `
+        <div class="min-h-[85vh] flex flex-col items-center justify-center">
+          <div class="w-full max-w-md bg-white/95 backdrop-blur-xl rounded-3xl border border-slate-200 shadow-xl p-6 sm:p-7">
+            <div class="text-center mb-5">
+              <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Ruang Diary</h1>
+              <p class="text-sm text-slate-500 mt-1">Masuk ke ruang pribadimu.</p>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-2xl mb-5 text-xs sm:text-sm font-semibold">
+              <button data-auth-tab="login" class="py-2 rounded-xl transition ${state.authTab === 'login' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">Masuk</button>
+              <button data-auth-tab="register" class="py-2 rounded-xl transition ${state.authTab === 'register' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">Daftar</button>
+              <button data-auth-tab="forgot" class="py-2 rounded-xl transition ${state.authTab === 'forgot' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">Lupa PIN</button>
+            </div>
+
+            ${state.authTab === 'login' ? `
+              <form id="loginForm" class="space-y-3.5">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Akun</label>
+                  <input id="loginName" type="text" placeholder="Masukkan nama" required
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">PIN</label>
+                  <input id="loginPin" type="password" inputmode="numeric" maxlength="12" placeholder="Masukkan PIN" required
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400 text-sm tracking-widest" />
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm transition">Masuk ke Portal</button>
+              </form>
+            ` : ''}
+
+            ${state.authTab === 'register' ? `
+              <form id="registerForm" class="space-y-3.5">
+                ${remaining === 0 ? `
+                <div class="text-xs px-3 py-2 rounded-xl bg-rose-50 text-rose-700 font-medium">
+                  Pendaftaran sedang ditutup sementara.
+                </div>` : ''}
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Nama</label>
+                  <input id="regName" type="text" placeholder="Nama panggilan unik" required
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Buat PIN</label>
+                  <input id="regPin" type="password" inputmode="numeric" minlength="4" maxlength="6" placeholder="Contoh: 1234" required
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400 text-sm tracking-widest" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1.5">Jenis Kelamin</label>
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <label class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-pink-200 bg-pink-50/70 text-pink-700 font-semibold text-xs cursor-pointer">
+                      <input type="radio" name="regGender" value="female" checked class="accent-pink-500" />
+                      <span>🌸 Perempuan</span>
+                    </label>
+                    <label class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-sky-200 bg-sky-50/70 text-sky-700 font-semibold text-xs cursor-pointer">
+                      <input type="radio" name="regGender" value="male" class="accent-sky-500" />
+                      <span>⚡ Laki-laki</span>
+                    </label>
+                  </div>
+                </div>
+                <button type="submit" ${remaining === 0 ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-sm transition">
+                  Buat Akun
+                </button>
+              </form>
+            ` : ''}
+
+            ${state.authTab === 'forgot' ? `
+              <form id="forgotForm" class="space-y-3.5">
+                <p class="text-xs text-slate-500 leading-relaxed">
+                  Masukkan email pemulihan yang terdaftar pada akunmu untuk mengajukan reset PIN.
+                </p>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Email Akun</label>
+                  <input id="forgotEmail" type="email" placeholder="nama@email.com" required
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400 text-sm" />
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition">
+                  Ajukan Reset PIN
+                </button>
+              </form>
+            ` : ''}
+          </div>
+          
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // VIEW: PORTAL
+    // =========================================================================
+    function renderPortal() {
+      const user = state.currentUser;
+      if (!user) return renderAuth();
+      const isFemale = user.gender === 'female';
+      const storageMB = Number(user.storage_mb || 0);
+      const storagePercent = Math.min(100, Math.round((storageMB / MAX_STORAGE_MB_PER_USER) * 100));
+
+      const subText = isFemale ? 'text-pink-700/80' : 'text-sky-200/75';
+      const badgeBg = isFemale ? 'bg-pink-100 text-pink-700 border-pink-200' : 'bg-sky-500/20 text-sky-200 border-sky-400/30';
+      const btnPrimary = isFemale ? 'btn-primary-female' : 'btn-primary-male';
+      const inputStyle = isFemale
+        ? 'bg-white/90 border-pink-200 text-slate-800 placeholder-pink-300 focus:ring-pink-400'
+        : 'bg-slate-900/70 border-sky-500/30 text-white placeholder-slate-400 focus:ring-sky-400';
+
+      const nextNum = state.monsters.length + 1;
+      const nextCost = getSlotCost(nextNum);
+      const firstHero = state.monsters[0];
+      const apexLink = `${APEX_HUB_URL}?mode=games&theme=${isFemale ? 'pastel' : 'cyber'}&player=${encodeURIComponent(user.id)}&heroName=${encodeURIComponent(firstHero ? firstHero.name : user.name)}${firstHero && firstHero.image_url ? '&heroGif=' + encodeURIComponent(firstHero.image_url) : ''}`;
+
+      return `
+        <div class="space-y-5">
+          <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badgeBg}">
+                Penyimpanan ${storageMB.toFixed(1)} / ${MAX_STORAGE_MB_PER_USER} MB
+              </span>
+              <h1 class="text-2xl sm:text-3xl font-extrabold mt-1 tracking-tight">
+                Halo, ${escapeHtml(user.name)} ${isFemale ? '✨' : '🔥'}
+              </h1>
+              <p class="text-xs sm:text-sm ${subText}">
+                ${isFemale ? 'Ruang pribadi untuk cerita harian, media, &amp; monster kesayanganmu.' : 'Markas pribadi untuk log harian, media, monster, dan Arena APEX.'}
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="glass-card px-3 py-1.5 rounded-2xl flex items-center gap-1.5 text-xs font-bold">
+                <span>🪙</span><span>${user.coins || 0}</span>
+              </div>
+              <div class="glass-card px-3 py-1.5 rounded-2xl flex items-center gap-1.5 text-xs font-bold">
+                <span>💎</span><span>${user.diamonds || 0}</span>
+              </div>
+              <button id="logoutBtn" class="glass-card px-3 py-1.5 rounded-2xl text-xs font-bold hover:opacity-80 transition">
+                Keluar
+              </button>
+            </div>
+          </header>
+
+          ${isFemale ? renderFemaleHeroIllustration() : renderMaleHeroIllustration()}
+
+          <nav class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+            ${[
+              ['home', isFemale ? '📔 Diary & Media' : '📓 Log & Media'],
+              ['monsters', `👾 Monster (${state.monsters.length})`],
+              ['apex', '⚔️ Arena APEX'],
+              ['play', '🎮 Game & Relaksasi'],
+              ['settings', '⚙️ Setting']
+            ].map(([id, label]) => `
+              <button data-portal-tab="${id}" class="tab-btn px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold glass-card ${state.portalTab === id ? 'active' : ''}">
+                ${label}
+              </button>
+            `).join('')}
+          </nav>
+
+          <section>
+            ${state.portalTab === 'home' ? `
+              <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
+                <div class="md:col-span-2 glass-card rounded-3xl p-5 space-y-3">
+                  <h2 class="font-bold text-base">${isFemale ? 'Tulis Cerita Hari Ini 🌸' : 'Tambah Catatan Baru ⚡'}</h2>
+                  <form id="diaryForm" class="space-y-3">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      ${(isFemale ? ['😊', '🌸', '🥰', '😌', '😢', '✨'] : ['🔥', '😎', '🎯', '💪', '😴', '⚡']).map(m => `
+                        <button type="button" data-mood="${m}" class="w-9 h-9 rounded-xl text-lg flex items-center justify-center border transition ${state.selectedMood === m ? (isFemale ? 'bg-pink-200 border-pink-400 scale-105' : 'bg-sky-500/30 border-sky-400 scale-105') : 'border-transparent bg-black/5 hover:bg-black/10'}">${m}</button>
+                      `).join('')}
+                    </div>
+                    <textarea id="diaryText" rows="3" required placeholder="Ceritakan harimu di sini..."
+                      class="w-full px-3.5 py-2.5 rounded-2xl border text-sm focus:outline-none focus:ring-2 ${inputStyle}"></textarea>
+                    <button type="submit" class="w-full py-2.5 rounded-2xl font-bold text-sm shadow-sm transition ${btnPrimary}">
+                      Simpan Catatan
+                    </button>
+                  </form>
+
+                  <div class="pt-3 border-t border-black/10">
+                    <p class="text-[11px] font-bold mb-2 ${subText}">Lampiran Media</p>
+                    <div class="grid grid-cols-3 gap-1.5 text-[11px] font-semibold">
+                      <label class="cursor-pointer py-2 px-2 rounded-xl border text-center transition ${isFemale ? 'bg-pink-50 border-pink-200 text-pink-700 hover:bg-pink-100' : 'bg-sky-500/15 border-sky-400/30 text-sky-200 hover:bg-sky-500/25'}">
+                        <input id="uploadPhotoInput" type="file" accept="image/*" class="hidden" />
+                        📷 Foto
+                      </label>
+                      <label class="cursor-pointer py-2 px-2 rounded-xl border text-center transition ${isFemale ? 'bg-purple-50 border-purple-200 text-purple-700 hover:bg-purple-100' : 'bg-indigo-500/15 border-indigo-400/30 text-indigo-200 hover:bg-indigo-500/25'}">
+                        <input id="uploadVideoInput" type="file" accept="video/*" class="hidden" />
+                        🎬 Video
+                      </label>
+                      <label class="cursor-pointer py-2 px-2 rounded-xl border text-center transition ${isFemale ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100' : 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200 hover:bg-emerald-500/25'}">
+                        <input id="uploadVoiceInput" type="file" accept="audio/*" class="hidden" />
+                        🎙️ Voice
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="md:col-span-3 space-y-4">
+                  <div class="space-y-2.5">
+                    <h2 class="font-bold text-base px-1">Catatan Tersimpan (${state.diaries.length})</h2>
+                    ${state.diaries.length === 0 ? `
+                      <div class="glass-card rounded-3xl p-5 text-center text-sm ${subText}">Belum ada catatan diary.</div>
+                    ` : state.diaries.map(d => `
+                      <article class="glass-card rounded-3xl p-4 flex items-start justify-between gap-3">
+                        <div class="flex items-start gap-3 min-w-0">
+                          <span class="text-2xl leading-none mt-0.5">${escapeHtml(d.mood)}</span>
+                          <div class="min-w-0">
+                            <p class="text-[11px] font-semibold ${subText}">${formatDateID(d.created_at)}</p>
+                            <p class="text-sm mt-1 leading-relaxed break-words">${escapeHtml(d.text)}</p>
+                          </div>
+                        </div>
+                        <button data-delete-diary="${d.id}" title="Hapus" class="text-xs opacity-60 hover:opacity-100 px-2 py-1 rounded-lg">✕</button>
+                      </article>
+                    `).join('')}
+                  </div>
+
+                  <div class="space-y-2.5">
+                    <h2 class="font-bold text-base px-1">Galeri Foto, Video &amp; Voice Note (${state.mediaItems.length})</h2>
+                    ${state.mediaItems.length === 0 ? `
+                      <div class="glass-card rounded-3xl p-5 text-center text-sm ${subText}">Belum ada foto, video, atau voice note.</div>
+                    ` : state.mediaItems.map(it => `
+                      <div class="glass-card rounded-3xl p-3.5 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                          <div class="min-w-0">
+                            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${isFemale ? 'bg-pink-100 text-pink-700' : 'bg-sky-500/20 text-sky-200'}">${escapeHtml(it.type)}</span>
+                            <span class="text-xs font-bold ml-1.5">${escapeHtml(it.title)}</span>
+                            <p class="text-[10px] ${subText}">${formatDateID(it.created_at)} • ${it.size_kb || 0} KB</p>
+                          </div>
+                          <button data-delete-media="${it.id}" class="text-xs opacity-60 hover:opacity-100 px-2 py-1">✕</button>
+                        </div>
+                        ${it.type === 'photo' ? `<img src="${it.file_url}" alt="${escapeHtml(it.title)}" class="w-full max-h-60 object-cover rounded-2xl" />` : ''}
+                        ${it.type === 'video' ? `<video src="${it.file_url}" controls class="w-full max-h-60 rounded-2xl bg-black"></video>` : ''}
+                        ${it.type === 'voice' ? `<audio src="${it.file_url}" controls class="w-full h-9"></audio>` : ''}
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+
+            ${state.portalTab === 'monsters' ? `
+              <div class="space-y-4">
+                <div class="glass-card rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h2 class="font-bold text-lg">Koleksi &amp; Upload Monster</h2>
+                    <p class="text-xs ${subText} mt-0.5">
+                      Slot <strong>1–${FREE_MONSTER_SLOTS} GRATIS</strong>. Setelah itu biaya <strong>naik bertahap</strong>: slot ke-${nextNum} saat ini <strong>${nextCost.isFree ? 'GRATIS' : `${nextCost.coins} 🪙 / ${nextCost.diamonds} 💎`}</strong>. Nama dibuat otomatis oleh sistem.
+                    </p>
+                    <div class="flex flex-wrap gap-1.5 mt-2 text-[10px]">
+                      ${[4,5,6,7].map(n => {
+                        const c = getSlotCost(n);
+                        return `<span class="px-2 py-0.5 rounded-lg ${n === nextNum ? (isFemale ? 'bg-pink-200 text-pink-900 font-bold' : 'bg-cyan-400/30 text-cyan-100 font-bold') : 'bg-black/5 opacity-80'}">#${n}: ${c.coins}🪙/${c.diamonds}💎</span>`;
+                      }).join('')}
+                      <span class="px-2 py-0.5 rounded-lg bg-black/5 opacity-80">#8+: +250🪙/+12💎 tiap slot</span>
+                    </div>
+                    <div class="mt-3 w-full max-w-xs">
+                      <div class="flex justify-between text-[11px] font-semibold mb-1">
+                        <span>Kuota Penyimpanan</span>
+                        <span>${storageMB.toFixed(1)} / ${MAX_STORAGE_MB_PER_USER} MB (${storagePercent}%)</span>
+                      </div>
+                      <div class="h-2 rounded-full bg-black/15 overflow-hidden">
+                        <div class="h-full rounded-full ${isFemale ? 'bg-pink-500' : 'bg-cyan-400'}" style="width:${Math.max(4, storagePercent)}%"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="flex flex-col sm:items-end gap-2">
+                    <label class="cursor-pointer px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold shadow-sm transition text-center ${btnPrimary}">
+                      <input id="monsterFileInput" type="file" accept="image/gif,image/png,image/jpeg,image/webp" class="hidden" />
+                      + Upload GIF / Gambar
+                    </label>
+                  </div>
+                </div>
+
+                ${state.monsters.length === 0 ? `
+                  <div class="glass-card rounded-3xl p-8 text-center text-sm ${subText}">
+                    Belum ada monster. Yuk upload monster pertamamu (<strong>3 slot pertama gratis</strong>)!
+                  </div>
+                ` : `
+                  <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
+                    ${state.monsters.map((m, idx) => `
+                      <div class="glass-card rounded-3xl p-4 flex flex-col items-center text-center relative">
+                        <span class="absolute top-2.5 left-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${idx < FREE_MONSTER_SLOTS ? 'bg-emerald-500/20 text-emerald-700' : 'bg-amber-500/20 text-amber-700'} ${!isFemale ? '!text-emerald-200' : ''}">
+                          ${escapeHtml(m.cost_paid || (idx < FREE_MONSTER_SLOTS ? 'GRATIS' : 'BERBAYAR'))}
+                        </span>
+                        <button data-delete-monster="${m.id}" title="Hapus Monster" class="absolute top-2 right-2.5 text-xs opacity-60 hover:opacity-100">✕</button>
+                        <div class="w-24 h-24 mt-5 rounded-2xl bg-black/10 flex items-center justify-center overflow-hidden">
+                          <img src="${m.image_url}" alt="${escapeHtml(m.name)}" class="w-full h-full object-contain" />
+                        </div>
+                        <h3 class="font-bold text-sm mt-3 leading-tight">${escapeHtml(m.name)}</h3>
+                        <p class="text-[10px] ${subText} mt-0.5">${formatDateID(m.created_at)}</p>
+                      </div>
+                    `).join('')}
+                  </div>
+                `}
+              </div>
+            ` : ''}
+
+            ${state.portalTab === 'apex' ? `
+              <div class="glass-card rounded-3xl p-6 space-y-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badgeBg} mb-2">Terintegrasi</span>
+                    <h2 class="text-xl font-extrabold">Terhubung ke Arena APEX</h2>
+                    <p class="text-sm ${subText} mt-1">Bawa monster yang kamu upload untuk bertarung di mode 1v1 &amp; 3v3.</p>
+                  </div>
+                  <a href="${apexLink}" target="_blank" rel="noopener noreferrer" class="px-5 py-2.5 rounded-2xl font-bold text-sm shadow-sm transition text-center ${btnPrimary}">
+                    ⚔️ Buka Arena APEX
+                  </a>
+                </div>
+                <div class="rounded-2xl p-4 text-xs font-mono break-all ${isFemale ? 'bg-white/75 border border-pink-200 text-pink-900' : 'bg-slate-950/70 border border-sky-500/25 text-sky-200'}">
+                  ${escapeHtml(apexLink)}
+                </div>
+              </div>
+            ` : ''}
+
+            ${state.portalTab === 'play' ? `
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="glass-card rounded-3xl p-5">
+                  <h2 class="font-bold text-base mb-1">15 Mini-Game (LV 1–10)</h2>
+                  <p class="text-xs ${subText} mb-3">Tampilan daftar mini-game siap dikembangkan sesuai paket favorit.</p>
+                  <div class="flex flex-wrap gap-2">
+                    ${MINI_GAMES.map((g, i) => `
+                      <button data-play-game="${escapeHtml(g)}" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${isFemale ? 'bg-pink-100 hover:bg-pink-200 text-pink-800' : 'bg-sky-500/20 hover:bg-sky-500/30 text-sky-100'} transition">
+                        ${g} <span class="opacity-65">LV ${(i % 10) + 1}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="glass-card rounded-3xl p-5">
+                  <h2 class="font-bold text-base mb-1">Suara Relaksasi Alam</h2>
+                  <p class="text-xs ${subText} mb-3">Suara latar lembut untuk bersantai.</p>
+                  <div class="space-y-3">
+                    ${RELAX_SOUNDS.map(s => `
+                      <div class="flex items-center gap-3">
+                        <span class="text-lg w-7 text-center">${s.icon}</span>
+                        <span class="text-xs font-semibold w-28">${s.name}</span>
+                        <input type="range" min="0" max="100" value="${s.vol}" data-sound-id="${s.id}"
+                          class="flex-1 accent-sky-500 cursor-pointer" />
+                        <span id="volLabel_${s.id}" class="text-[11px] font-mono w-9 text-right">${s.vol}%</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+
+            ${state.portalTab === 'settings' ? `
+              <div class="glass-card rounded-3xl p-6 max-w-xl">
+                <h2 class="font-bold text-lg mb-1">Pengaturan Akun</h2>
+                <p class="text-xs ${subText} mb-5">Ganti nama tampilan, tambah email pemulihan lupa PIN, atau ubah PIN loginmu.</p>
+                <form id="settingsForm" class="space-y-4">
+                  <div>
+                    <label class="block text-xs font-bold mb-1">Nama Tampilan</label>
+                    <input id="setName" type="text" value="${escapeHtml(user.name)}" required
+                      class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${inputStyle}" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold mb-1">Email Pemulihan (Lupa PIN)</label>
+                    <input id="setEmail" type="email" value="${escapeHtml(user.email || '')}" placeholder="emailkamu@gmail.com"
+                      class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 ${inputStyle}" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold mb-1">PIN Baru (kosongkan jika tidak diganti)</label>
+                    <input id="setPin" type="password" inputmode="numeric" minlength="4" maxlength="6" placeholder="4–6 digit angka"
+                      class="w-full px-3.5 py-2.5 rounded-xl border text-sm tracking-widest focus:outline-none focus:ring-2 ${inputStyle}" />
+                  </div>
+                  <button type="submit" class="px-5 py-2.5 rounded-2xl font-bold text-sm shadow-sm transition ${btnPrimary}">
+                    Simpan Perubahan
+                  </button>
+                </form>
+              </div>
+            ` : ''}
+          </section>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // VIEW: PANEL MASTER
+    // =========================================================================
+    function renderMaster() {
+      const totalStorage = state.masterUsers.reduce((acc, u) => acc + Number(u.storage_mb || 0), 0);
+      const totalContent = state.masterMonsters.length + state.masterMedia.length + state.masterDiaries.length;
+      const filterTabs = [
+        ['all', `Semua (${totalContent})`],
+        ['monster', `👾 Monster (${state.masterMonsters.length})`],
+        ['photo', `📷 Foto (${state.masterMedia.filter(x => x.type === 'photo').length})`],
+        ['video', `🎬 Video (${state.masterMedia.filter(x => x.type === 'video').length})`],
+        ['voice', `🎙️ Voice Note (${state.masterMedia.filter(x => x.type === 'voice').length})`],
+        ['diary', `📔 Diary (${state.masterDiaries.length})`]
+      ];
+      const findOwnerName = uid => {
+        const u = state.masterUsers.find(x => x.id === uid);
+        return u ? u.name : 'Akun Dihapus';
+      };
+
+      return `
+        <div class="space-y-5">
+          <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">
+                🛡️ Panel Master / Pemilik
+              </span>
+              <h1 class="text-2xl font-extrabold text-slate-900 mt-1">Monitoring &amp; Moderasi</h1>
+              <p class="text-xs sm:text-sm text-slate-500">Pantau semua aktivitas, foto, video, voice note, monster, &amp; diary dari 10 akun.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="masterRefreshBtn" class="glass-card px-3.5 py-2 rounded-2xl text-xs font-bold text-indigo-700 hover:bg-white transition">🔄 Refresh</button>
+              <button id="masterBackBtn" class="glass-card px-4 py-2 rounded-2xl text-xs font-bold text-slate-700 hover:bg-white transition">← Keluar Master</button>
+            </div>
+          </header>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="glass-card rounded-2xl p-4">
+              <p class="text-xs font-medium text-slate-500">Total Akun</p>
+              <p class="text-2xl font-extrabold text-slate-900 mt-1">${state.masterUsers.length} / ${MAX_ACCOUNTS}</p>
+            </div>
+            <div class="glass-card rounded-2xl p-4">
+              <p class="text-xs font-medium text-slate-500">Total Konten</p>
+              <p class="text-2xl font-extrabold text-indigo-600 mt-1">${totalContent}</p>
+            </div>
+            <div class="glass-card rounded-2xl p-4">
+              <p class="text-xs font-medium text-slate-500">Storage Terpakai</p>
+              <p class="text-2xl font-extrabold text-emerald-600 mt-1">${totalStorage.toFixed(1)} MB</p>
+            </div>
+            <div class="glass-card rounded-2xl p-4">
+              <p class="text-xs font-medium text-slate-500">Log Aktivitas</p>
+              <p class="text-2xl font-extrabold text-slate-900 mt-1">${state.masterLogs.length}</p>
+            </div>
+          </div>
+
+          <div class="glass-card rounded-3xl p-5 overflow-x-auto">
+            <h2 class="font-bold text-base text-slate-900 mb-3">Daftar Akun Terdaftar</h2>
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead>
+                <tr class="text-slate-400 border-b border-slate-200 text-[11px] uppercase">
+                  <th class="pb-2 pr-3">Nama</th>
+                  <th class="pb-2 pr-3">Gender</th>
+                  <th class="pb-2 pr-3">Email</th>
+                  <th class="pb-2 pr-3">Saldo</th>
+                  <th class="pb-2 pr-3">Kuota</th>
+                  <th class="pb-2 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${state.masterUsers.length === 0 ? `
+                  <tr><td colspan="6" class="py-4 text-center text-slate-400 text-xs">Belum ada akun terdaftar.</td></tr>
+                ` : state.masterUsers.map(u => `
+                  <tr>
+                    <td class="py-2.5 pr-3 font-semibold text-slate-900">${escapeHtml(u.name)}</td>
+                    <td class="py-2.5 pr-3">${u.gender === 'female' ? '🌸 Cewek' : '⚡ Cowok'}</td>
+                    <td class="py-2.5 pr-3 text-slate-500">${escapeHtml(u.email || '-')}</td>
+                    <td class="py-2.5 pr-3 whitespace-nowrap">${u.coins || 0}🪙 · ${u.diamonds || 0}💎</td>
+                    <td class="py-2.5 pr-3 whitespace-nowrap">${Number(u.storage_mb || 0).toFixed(1)} MB</td>
+                    <td class="py-2.5 text-right whitespace-nowrap">
+                      <button data-master-add-reward="${u.id}" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold mr-1">+Hadiah</button>
+                      <button data-master-del-user="${u.id}" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold">Hapus</button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="lg:col-span-2 glass-card rounded-3xl p-5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                <h2 class="font-bold text-base text-slate-900">Moderasi Semua Konten &amp; Media</h2>
+                <div class="flex flex-wrap gap-1.5">
+                  ${filterTabs.map(([id, label]) => `
+                    <button data-master-filter="${id}" class="px-2.5 py-1 rounded-xl text-[11px] font-bold transition ${state.masterMediaFilter === id ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${label}</button>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="space-y-2.5 max-h-[28rem] overflow-y-auto pr-1">
+                ${(state.masterMediaFilter === 'all' || state.masterMediaFilter === 'monster') ? state.masterMonsters.map(m => `
+                  <div class="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <img src="${m.image_url}" alt="" class="w-12 h-12 rounded-xl object-contain bg-white border border-slate-200 shrink-0" />
+                      <div class="min-w-0">
+                        <span class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 mr-1">MONSTER</span>
+                        <span class="text-xs font-bold text-slate-900">${escapeHtml(m.name)}</span>
+                        <p class="text-[11px] text-slate-500 truncate">Oleh: ${escapeHtml(findOwnerName(m.owner_id))} • ${formatDateID(m.created_at)}</p>
+                      </div>
+                    </div>
+                    <button data-master-del-monster="${m.id}" class="px-2.5 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-[11px] font-bold shrink-0">Hapus</button>
+                  </div>
+                `).join('') : ''}
+
+                ${state.masterMedia.filter(it => state.masterMediaFilter === 'all' || state.masterMediaFilter === it.type).map(it => {
+                  const badge = it.type === 'photo'
+                    ? ['bg-pink-100 text-pink-700', 'FOTO']
+                    : it.type === 'video'
+                      ? ['bg-sky-100 text-sky-700', 'VIDEO']
+                      : ['bg-emerald-100 text-emerald-700', 'VOICE NOTE'];
+                  return `
+                    <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
+                      <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                          ${it.type === 'photo' ? `<img src="${it.file_url}" alt="" class="w-12 h-12 rounded-xl object-cover shrink-0 border border-slate-200" />` : `<div class="w-11 h-11 rounded-xl bg-slate-200 flex items-center justify-center text-lg shrink-0">${it.type === 'video' ? '🎬' : '🎙️'}</div>`}
+                          <div class="min-w-0">
+                            <span class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded ${badge[0]} mr-1">${badge[1]}</span>
+                            <span class="text-xs font-bold text-slate-900">${escapeHtml(it.title)}</span>
+                            <p class="text-[11px] text-slate-500 truncate">Oleh: ${escapeHtml(findOwnerName(it.owner_id))} • ${formatDateID(it.created_at)}</p>
+                          </div>
+                        </div>
+                        <button data-master-del-media="${it.id}" class="px-2.5 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-[11px] font-bold shrink-0">Hapus</button>
+                      </div>
+                      ${it.type === 'video' ? `<video src="${it.file_url}" controls class="w-full max-h-44 rounded-xl bg-black"></video>` : ''}
+                      ${it.type === 'voice' ? `<audio src="${it.file_url}" controls class="w-full h-9"></audio>` : ''}
+                    </div>
+                  `;
+                }).join('')}
+
+                ${(state.masterMediaFilter === 'all' || state.masterMediaFilter === 'diary') ? state.masterDiaries.map(d => `
+                  <div class="flex items-start justify-between gap-3 p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <div class="min-w-0">
+                      <span class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 mr-1">DIARY</span>
+                      <span class="text-xs font-bold text-slate-900">${escapeHtml(findOwnerName(d.owner_id))} ${escapeHtml(d.mood)}</span>
+                      <p class="text-xs text-slate-700 mt-0.5 break-words">${escapeHtml(d.text)}</p>
+                      <p class="text-[10px] text-slate-400 mt-0.5">${formatDateID(d.created_at)}</p>
+                    </div>
+                    <button data-master-del-diary="${d.id}" class="px-2.5 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-[11px] font-bold shrink-0">Hapus</button>
+                  </div>
+                `).join('') : ''}
+              </div>
+            </div>
+
+            <div class="glass-card rounded-3xl p-5">
+              <h2 class="font-bold text-base text-slate-900 mb-3">Log Aktivitas Terbaru</h2>
+              <div class="space-y-2 max-h-[28rem] overflow-y-auto pr-1">
+                ${state.masterLogs.map(l => `
+                  <div class="text-xs p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                    <div class="flex justify-between gap-2">
+                      <span class="font-bold text-slate-800">${escapeHtml(l.user_name)}</span>
+                      <span class="text-[10px] text-slate-400">${formatDateID(l.created_at)}</span>
+                    </div>
+                    <p class="text-slate-600 mt-0.5">${escapeHtml(l.action)}</p>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // MONSTER UPLOAD FLOW (3 FREE + GRADUATED PAID)
+    // =========================================================================
+    async function handleMonsterFileUpload(file) {
+      const user = state.currentUser;
+      if (!user || !file || !sb) return;
+      const sizeMB = file.size / 1048576;
+      if (Number(user.storage_mb || 0) + sizeMB > MAX_STORAGE_MB_PER_USER) {
+        showToast(`Kuota penyimpanan ${MAX_STORAGE_MB_PER_USER} MB tidak cukup.`);
+        return;
+      }
+
+      const targetSlot = state.monsters.length + 1;
+      const cost = getSlotCost(targetSlot);
+
+      if (cost.isFree) {
+        await executeMonsterUpload(file, targetSlot, 'free', 0);
+        return;
+      }
+
+      const nextCost = getSlotCost(targetSlot + 1);
+      openModal(`
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl text-slate-900 space-y-4">
+          <div class="text-center">
+            <div class="text-3xl mb-1">👾</div>
+            <h3 class="text-lg font-extrabold">Biaya Slot Monster #${targetSlot}</h3>
+            <p class="text-xs text-slate-500 mt-1">
+              Biaya bertambah bertahap (slot #${targetSlot + 1}: ${nextCost.coins}🪙 / ${nextCost.diamonds}💎).
+            </p>
+          </div>
+          <div class="text-xs bg-slate-50 rounded-2xl p-3 flex justify-between font-semibold">
+            <span>Saldomu saat ini:</span>
+            <span>${user.coins || 0} 🪙 · ${user.diamonds || 0} 💎</span>
+          </div>
+          <div class="grid grid-cols-1 gap-2">
+            <button id="payWithCoinsBtn" ${(user.coins || 0) < cost.coins ? 'disabled' : ''}
+              class="w-full py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white font-bold text-sm transition">
+              Bayar ${cost.coins} Koin 🪙
+            </button>
+            <button id="payWithDiamondsBtn" ${(user.diamonds || 0) < cost.diamonds ? 'disabled' : ''}
+              class="w-full py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white font-bold text-sm transition">
+              Bayar ${cost.diamonds} Diamond 💎
+            </button>
+            <button id="cancelPayBtn" class="w-full py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold text-xs transition">
+              Batal
+            </button>
+          </div>
+        </div>
+      `);
+
+      document.getElementById('payWithCoinsBtn').addEventListener('click', async () => {
+        closeModal();
+        await executeMonsterUpload(file, targetSlot, 'coins', cost.coins);
+      });
+      document.getElementById('payWithDiamondsBtn').addEventListener('click', async () => {
+        closeModal();
+        await executeMonsterUpload(file, targetSlot, 'diamonds', cost.diamonds);
+      });
+      document.getElementById('cancelPayBtn').addEventListener('click', closeModal);
+    }
+
+    async function executeMonsterUpload(file, slotNumber, method, amount) {
+      const user = state.currentUser;
+      setLoading(true, 'Mengunggah monster...');
+      try {
+        const uploaded = await uploadToBucket(user.id, 'monsters', file);
+        const name = generateRandomMonsterName();
+        const sizeKB = Math.max(1, Math.round(file.size / 1024));
+        const costLabel = method === 'free' ? 'GRATIS' : (method === 'coins' ? `-${amount}🪙` : `-${amount}💎`);
+
+        const { error: insErr } = await sb.from('portal_monsters').insert({
+          owner_id: user.id,
+          name,
+          image_url: uploaded.publicUrl,
+          file_path: uploaded.path,
+          size_kb: sizeKB,
+          slot_number: slotNumber,
+          cost_paid: costLabel
+        });
+        if (insErr) throw insErr;
+
+        if (method === 'coins') {
+          const newCoins = Math.max(0, (user.coins || 0) - amount);
+          await sb.from('portal_users').update({ coins: newCoins }).eq('id', user.id);
+          user.coins = newCoins;
+        } else if (method === 'diamonds') {
+          const newDiamonds = Math.max(0, (user.diamonds || 0) - amount);
+          await sb.from('portal_users').update({ diamonds: newDiamonds }).eq('id', user.id);
+          user.diamonds = newDiamonds;
+        }
+
+        await recalcUserStorage(user.id, sizeKB / 1024);
+        await logActivity(user.name, `Upload monster "${name}" (${costLabel})`);
+        await loadUserWorkspace(user.id);
+        showToast(`Monster "${name}" berhasil diunggah (${costLabel})!`);
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal mengunggah file. Silakan coba lagi.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // =========================================================================
+    // RENDER & BIND EVENTS
+    // =========================================================================
+    function render() {
+      const body = document.body;
+      body.classList.remove('theme-auth', 'theme-female', 'theme-male', 'theme-master');
+      if (state.view === 'auth') body.classList.add('theme-auth');
+      else if (state.view === 'master') body.classList.add('theme-master');
+      else body.classList.add(state.currentUser && state.currentUser.gender === 'male' ? 'theme-male' : 'theme-female');
+
+      renderAmbient();
+
+      const root = document.getElementById('appRoot');
+      let content = '';
+      if (state.view === 'auth') content = renderAuth();
+      else if (state.view === 'master') content = renderMaster();
+      else content = renderPortal();
+
+      if (state.loading) {
+        content += `
+          <div class="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center">
+            <div class="bg-white text-slate-900 px-6 py-4 rounded-2xl shadow-xl font-bold text-sm flex items-center gap-3">
+              <span class="w-4 h-4 rounded-full border-2 border-indigo-600 border-t-transparent animate-spin"></span>
+              <span>${escapeHtml(state.busyText)}</span>
+            </div>
+          </div>
+        `;
+      }
+      root.innerHTML = content;
+      bindEvents();
+    }
+
+    function bindEvents() {
+      // Auth tabs
+      document.querySelectorAll('[data-auth-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.authTab = btn.dataset.authTab;
+          render();
+        });
+      });
+
+      const loginForm = document.getElementById('loginForm');
+      if (loginForm) {
+        loginForm.addEventListener('submit', async e => {
+          e.preventDefault();
+          if (!sb) return showToast('Layanan belum siap. Silakan muat ulang halaman.');
+          const name = document.getElementById('loginName').value.trim();
+          const pin = document.getElementById('loginPin').value.trim();
+
+          // Login langsung ke Panel Master
+          if (name.toLowerCase() === MASTER_NAME && pin === MASTER_PIN) {
+            setLoading(true, 'Membuka Panel Master...');
+            try {
+              await loadMasterData();
+            } catch (err) {
+              console.warn('Master load warning:', err);
+            }
+            state.view = 'master';
+            setLoading(false);
+            showToast('Selamat datang, Master!');
+            return;
+          }
+
+          setLoading(true, 'Masuk...');
+          try {
+            const hash = await hashPin(pin);
+            const { data, error } = await sb.from('portal_users')
+              .select('*')
+              .ilike('name', name)
+              .eq('pin_hash', hash)
+              .maybeSingle();
+            if (error || !data) {
+              showToast('Nama atau PIN salah.');
+              return;
+            }
+            await sb.from('portal_users').update({ last_login: new Date().toISOString() }).eq('id', data.id);
+            await logActivity(data.name, 'Login ke portal');
+            await loadUserWorkspace(data.id);
+            safeSaveSession(data.id);
+            state.view = 'portal';
+            state.portalTab = 'home';
+            showToast(`Selamat datang, ${data.name}!`);
+          } catch (err) {
+            showToast('Gagal masuk. Silakan coba lagi.');
+          } finally {
+            setLoading(false);
+          }
+        });
+      }
+
+      const registerForm = document.getElementById('registerForm');
+      if (registerForm) {
+        registerForm.addEventListener('submit', async e => {
+          e.preventDefault();
+          if (!sb) return showToast('Layanan belum siap. Silakan muat ulang halaman.');
+          const name = document.getElementById('regName').value.trim();
+          const pin = document.getElementById('regPin').value.trim();
+          const gender = document.querySelector('input[name="regGender"]:checked').value;
+          if (name.toLowerCase() === MASTER_NAME) {
+            showToast('Nama tersebut tidak tersedia. Silakan pakai nama lain.');
+            return;
+          }
+          setLoading(true, 'Mendaftarkan akun...');
+          try {
+            await refreshAccountCount();
+            if (state.totalAccountCount >= MAX_ACCOUNTS) {
+              showToast('Pendaftaran sedang ditutup sementara.');
+              return;
+            }
+            const id = 'usr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+            const pin_hash = await hashPin(pin);
+            const { error } = await sb.from('portal_users').insert({
+              id,
+              name,
+              pin_hash,
+              gender,
+              coins: 100,
+              diamonds: 5,
+              storage_mb: 0
+            });
+            if (error) {
+              showToast('Nama akun sudah digunakan.');
+              return;
+            }
+            await logActivity(name, `Daftar akun baru (${gender === 'female' ? 'Perempuan' : 'Laki-laki'})`);
+            await loadUserWorkspace(id);
+            safeSaveSession(id);
+            state.view = 'portal';
+            state.portalTab = 'home';
+            showToast(`Akun ${name} berhasil dibuat!`);
+          } catch (err) {
+            showToast('Gagal mendaftar. Silakan coba lagi.');
+          } finally {
+            setLoading(false);
+          }
+        });
+      }
+
+      const forgotForm = document.getElementById('forgotForm');
+      if (forgotForm) {
+        forgotForm.addEventListener('submit', async e => {
+          e.preventDefault();
+          const email = document.getElementById('forgotEmail').value.trim();
+          await logActivity('Sistem', `Permintaan reset PIN untuk email: ${email}`);
+          showToast('Permintaan reset PIN telah dikirim.');
+        });
+      }
+
+
+
+      // Portal tabs
+      document.querySelectorAll('[data-portal-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.portalTab = btn.dataset.portalTab;
+          render();
+        });
+      });
+
+      const logoutBtn = document.getElementById('logoutBtn');
+      if (logoutBtn) {
+        logoutBtn.addEventListener('click', async () => {
+          safeSaveSession(null);
+          state.currentUser = null;
+          state.view = 'auth';
+          await refreshAccountCount();
+          render();
+        });
+      }
+
+      // Diary
+      document.querySelectorAll('[data-mood]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedMood = btn.dataset.mood;
+          render();
+        });
+      });
+
+      const diaryForm = document.getElementById('diaryForm');
+      if (diaryForm) {
+        diaryForm.addEventListener('submit', async e => {
+          e.preventDefault();
+          const text = document.getElementById('diaryText').value.trim();
+          const user = state.currentUser;
+          if (!text || !user || !sb) return;
+          setLoading(true, 'Menyimpan catatan...');
+          try {
+            const { error } = await sb.from('portal_diaries').insert({
+              owner_id: user.id,
+              mood: state.selectedMood,
+              text
+            });
+            if (error) throw error;
+            await logActivity(user.name, 'Menulis catatan diary baru');
+            await loadUserWorkspace(user.id);
+            showToast('Catatan diary tersimpan!');
+          } catch {
+            showToast('Gagal menyimpan catatan.');
+          } finally {
+            setLoading(false);
+          }
+        });
+      }
+
+      document.querySelectorAll('[data-delete-diary]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.deleteDiary;
+          setLoading(true, 'Menghapus catatan...');
+          await sb.from('portal_diaries').delete().eq('id', id);
+          await loadUserWorkspace(state.currentUser.id);
+          showToast('Catatan dihapus.');
+          setLoading(false);
+        });
+      });
+
+      // Media Upload (Foto, Video, Voice Note)
+      function bindMediaUpload(inputId, type, label) {
+        const el = document.getElementById(inputId);
+        if (!el) return;
+        el.addEventListener('change', async e => {
+          const file = e.target.files[0];
+          const user = state.currentUser;
+          if (!file || !user || !sb) return;
+          const sizeMB = file.size / 1048576;
+          if (Number(user.storage_mb || 0) + sizeMB > MAX_STORAGE_MB_PER_USER) {
+            showToast(`Kuota ${MAX_STORAGE_MB_PER_USER} MB tidak cukup untuk file ini.`);
+            return;
+          }
+          setLoading(true, `Mengunggah ${label}...`);
+          try {
+            const uploaded = await uploadToBucket(user.id, type, file);
+            const sizeKB = Math.max(1, Math.round(file.size / 1024));
+            const { error } = await sb.from('portal_media').insert({
+              owner_id: user.id,
+              type,
+              title: file.name,
+              file_url: uploaded.publicUrl,
+              file_path: uploaded.path,
+              size_kb: sizeKB
+            });
+            if (error) throw error;
+            await recalcUserStorage(user.id, sizeKB / 1024);
+            await logActivity(user.name, `Upload ${label} "${file.name}"`);
+            await loadUserWorkspace(user.id);
+            showToast(`${label} berhasil diunggah!`);
+          } catch (err) {
+            console.error(err);
+            showToast(`Gagal mengunggah ${label}.`);
+          } finally {
+            setLoading(false);
+          }
+        });
+      }
+      bindMediaUpload('uploadPhotoInput', 'photo', 'Foto');
+      bindMediaUpload('uploadVideoInput', 'video', 'Video');
+      bindMediaUpload('uploadVoiceInput', 'voice', 'Voice Note');
+
+      document.querySelectorAll('[data-delete-media]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.deleteMedia;
+          const it = state.mediaItems.find(x => x.id === id);
+          setLoading(true, 'Menghapus media...');
+          if (it) {
+            await deleteFromBucket(it.file_path);
+            await recalcUserStorage(state.currentUser.id, -(it.size_kb || 0) / 1024);
+          }
+          await sb.from('portal_media').delete().eq('id', id);
+          await loadUserWorkspace(state.currentUser.id);
+          showToast('Media dihapus.');
+          setLoading(false);
+        });
+      });
+
+      // Monsters
+      const monsterFileInput = document.getElementById('monsterFileInput');
+      if (monsterFileInput) {
+        monsterFileInput.addEventListener('change', e => {
+          const file = e.target.files[0];
+          if (file) handleMonsterFileUpload(file);
+        });
+      }
+
+      document.querySelectorAll('[data-delete-monster]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.deleteMonster;
+          const m = state.monsters.find(x => x.id === id);
+          setLoading(true, 'Menghapus monster...');
+          if (m) {
+            await deleteFromBucket(m.file_path);
+            await recalcUserStorage(state.currentUser.id, -(m.size_kb || 0) / 1024);
+            await logActivity(state.currentUser.name, `Menghapus monster "${m.name}"`);
+          }
+          await sb.from('portal_monsters').delete().eq('id', id);
+          await loadUserWorkspace(state.currentUser.id);
+          showToast('Monster dihapus.');
+          setLoading(false);
+        });
+      });
+
+      // Mini-games & Ambient Sound
+      document.querySelectorAll('[data-play-game]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          showToast(`Mini-game "${btn.dataset.playGame}" dipilih.`);
+        });
+      });
+
+      document.querySelectorAll('[data-sound-id]').forEach(slider => {
+        slider.addEventListener('input', () => {
+          const val = Number(slider.value);
+          setAmbientSoundVolume(slider.dataset.soundId, val);
+          const lbl = document.getElementById('volLabel_' + slider.dataset.soundId);
+          if (lbl) lbl.textContent = val + '%';
+        });
+      });
+
+      // Settings
+      const settingsForm = document.getElementById('settingsForm');
+      if (settingsForm) {
+        settingsForm.addEventListener('submit', async e => {
+          e.preventDefault();
+          const user = state.currentUser;
+          if (!user || !sb) return;
+          const newName = document.getElementById('setName').value.trim();
+          const newEmail = document.getElementById('setEmail').value.trim();
+          const newPin = document.getElementById('setPin').value.trim();
+          setLoading(true, 'Menyimpan pengaturan...');
+          try {
+            const payload = { name: newName, email: newEmail };
+            if (newPin) payload.pin_hash = await hashPin(newPin);
+            const { error } = await sb.from('portal_users').update(payload).eq('id', user.id);
+            if (error) throw error;
+            await logActivity(newName, `Update pengaturan akun${user.name !== newName ? ` (dari ${user.name})` : ''}${newPin ? ' & ganti PIN' : ''}`);
+            await loadUserWorkspace(user.id);
+            showToast('Pengaturan akun berhasil disimpan!');
+          } catch {
+            showToast('Gagal menyimpan. Mungkin nama sudah dipakai.');
+          } finally {
+            setLoading(false);
+          }
+        });
+      }
+
+      // Master controls
+      const masterBackBtn = document.getElementById('masterBackBtn');
+      if (masterBackBtn) {
+        masterBackBtn.addEventListener('click', async () => {
+          state.view = 'auth';
+          await refreshAccountCount();
+          render();
+        });
+      }
+
+      const masterRefreshBtn = document.getElementById('masterRefreshBtn');
+      if (masterRefreshBtn) {
+        masterRefreshBtn.addEventListener('click', async () => {
+          setLoading(true, 'Menyegarkan data...');
+          await loadMasterData();
+          setLoading(false);
+        });
+      }
+
+      document.querySelectorAll('[data-master-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.masterMediaFilter = btn.dataset.masterFilter;
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-master-add-reward]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const uid = btn.dataset.masterAddReward;
+          const u = state.masterUsers.find(x => x.id === uid);
+          if (!u) return;
+          setLoading(true, 'Menambah hadiah...');
+          await sb.from('portal_users').update({
+            coins: (u.coins || 0) + 200,
+            diamonds: (u.diamonds || 0) + 10
+          }).eq('id', uid);
+          await logActivity('Master', `Kirim hadiah ke ${u.name} (+200 Koin, +10 Diamond)`);
+          await loadMasterData();
+          showToast(`Hadiah dikirim ke ${u.name}!`);
+          setLoading(false);
+        });
+      });
+
+      document.querySelectorAll('[data-master-del-monster]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.masterDelMonster;
+          const m = state.masterMonsters.find(x => x.id === id);
+          setLoading(true, 'Menghapus monster...');
+          if (m) {
+            await deleteFromBucket(m.file_path);
+            await recalcUserStorage(m.owner_id, -(m.size_kb || 0) / 1024);
+            await logActivity('Master', `Menghapus monster "${m.name}" (moderasi)`);
+          }
+          await sb.from('portal_monsters').delete().eq('id', id);
+          await loadMasterData();
+          showToast('Monster dihapus oleh Master.');
+          setLoading(false);
+        });
+      });
+
+      document.querySelectorAll('[data-master-del-media]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.masterDelMedia;
+          const it = state.masterMedia.find(x => x.id === id);
+          setLoading(true, 'Menghapus media...');
+          if (it) {
+            await deleteFromBucket(it.file_path);
+            await recalcUserStorage(it.owner_id, -(it.size_kb || 0) / 1024);
+            await logActivity('Master', `Menghapus ${it.type} "${it.title}" (moderasi)`);
+          }
+          await sb.from('portal_media').delete().eq('id', id);
+          await loadMasterData();
+          showToast('Media dihapus oleh Master.');
+          setLoading(false);
+        });
+      });
+
+      document.querySelectorAll('[data-master-del-diary]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.masterDelDiary;
+          setLoading(true, 'Menghapus catatan...');
+          await sb.from('portal_diaries').delete().eq('id', id);
+          await logActivity('Master', 'Menghapus catatan diary (moderasi)');
+          await loadMasterData();
+          showToast('Catatan diary dihapus oleh Master.');
+          setLoading(false);
+        });
+      });
+
+      document.querySelectorAll('[data-master-del-user]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const uid = btn.dataset.masterDelUser;
+          const u = state.masterUsers.find(x => x.id === uid);
+          setLoading(true, 'Menghapus akun...');
+          await sb.from('portal_users').delete().eq('id', uid);
+          if (u) await logActivity('Master', `Menghapus akun "${u.name}"`);
+          await loadMasterData();
+          showToast('Akun dihapus.');
+          setLoading(false);
+        });
+      });
+    }
+
+    // Boot
+    (async function init() {
+      await refreshAccountCount();
+      const savedUid = safeLoadSession();
+      if (savedUid && sb) {
+        const ok = await loadUserWorkspace(savedUid);
+        if (ok) state.view = 'portal';
+      }
+      render();
+    })();
+  </script>
+</body>
+</html>
