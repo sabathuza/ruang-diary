@@ -587,6 +587,37 @@
       }
     }
 
+    async function purgeUserAccountCompletely(uid, userName) {
+      if (!sb || !uid) return;
+      const [mRes, medRes] = await Promise.all([
+        sb.from('portal_monsters').select('file_path').eq('owner_id', uid),
+        sb.from('portal_media').select('file_path').eq('owner_id', uid)
+      ]);
+      const allPaths = [
+        ...(mRes.data || []).map(x => x.file_path),
+        ...(medRes.data || []).map(x => x.file_path)
+      ].filter(Boolean);
+
+      if (allPaths.length > 0) {
+        try {
+          await sb.storage.from(STORAGE_BUCKET).remove(allPaths);
+        } catch (e) {
+          console.warn('Bulk storage remove warning:', e);
+        }
+      }
+
+      if (userName) {
+        try {
+          await sb.from('portal_logs').delete().eq('user_name', userName);
+        } catch (e) {
+          console.warn('Logs cleanup warning:', e);
+        }
+      }
+
+      const { error } = await sb.from('portal_users').delete().eq('id', uid);
+      if (error) throw error;
+    }
+
     async function recalcUserStorage(ownerId, deltaMB) {
       const target = state.currentUser && state.currentUser.id === ownerId
         ? state.currentUser
@@ -1101,6 +1132,14 @@
                     Simpan Perubahan
                   </button>
                 </form>
+
+                <div class="mt-6 pt-5 border-t border-rose-500/25">
+                  <h3 class="text-sm font-bold text-rose-500">Hapus Akun</h3>
+                  <p class="text-xs ${subText} mt-1 mb-3">Tindakan ini akan menghapus akunmu beserta seluruh catatan diary, monster, foto, video, dan voice note secara permanen.</p>
+                  <button id="selfDeleteAccountBtn" type="button" class="px-4 py-2 rounded-2xl bg-rose-500/15 hover:bg-rose-500 hover:text-white text-rose-500 border border-rose-500/30 text-xs font-bold transition">
+                    Hapus Akun Permanen
+                  </button>
+                </div>
               </div>
             ` : ''}
           </section>
@@ -1753,6 +1792,63 @@
         });
       }
 
+      const selfDeleteAccountBtn = document.getElementById('selfDeleteAccountBtn');
+      if (selfDeleteAccountBtn) {
+        selfDeleteAccountBtn.addEventListener('click', () => {
+          const user = state.currentUser;
+          if (!user) return;
+          openModal(`
+            <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl text-slate-900 space-y-4">
+              <div class="text-center">
+                <div class="text-3xl mb-1">⚠️</div>
+                <h3 class="text-lg font-extrabold">Hapus Akun Permanen?</h3>
+                <p class="text-xs text-slate-500 mt-1">
+                  Seluruh diary, monster, foto, video, dan voice note milik <strong>${escapeHtml(user.name)}</strong> akan dihapus permanen.
+                </p>
+              </div>
+              <form id="confirmSelfDeleteForm" class="space-y-3">
+                <input id="confirmDeletePin" type="password" inputmode="numeric" placeholder="Masukkan PIN untuk konfirmasi" required
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-center tracking-widest text-sm focus:outline-none focus:ring-2 focus:ring-rose-400" />
+                <button type="submit" class="w-full py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm transition">
+                  Ya, Hapus Semuanya
+                </button>
+                <button type="button" id="cancelSelfDeleteBtn" class="w-full py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold transition">
+                  Batal
+                </button>
+              </form>
+            </div>
+          `);
+          document.getElementById('cancelSelfDeleteBtn').addEventListener('click', closeModal);
+          document.getElementById('confirmSelfDeleteForm').addEventListener('submit', async ev => {
+            ev.preventDefault();
+            const pinVal = document.getElementById('confirmDeletePin').value.trim();
+            const hash = await hashPin(pinVal);
+            if (hash !== user.pin_hash) {
+              showToast('PIN tidak cocok.');
+              return;
+            }
+            closeModal();
+            setLoading(true, 'Menghapus akun & seluruh file...');
+            try {
+              await purgeUserAccountCompletely(user.id, user.name);
+              safeSaveSession(null);
+              state.currentUser = null;
+              state.diaries = [];
+              state.monsters = [];
+              state.mediaItems = [];
+              state.view = 'auth';
+              await refreshAccountCount();
+              showToast('Akun dan seluruh data berhasil dihapus permanen.');
+            } catch (err) {
+              console.error(err);
+              showToast('Gagal menghapus akun. Silakan coba lagi.');
+            } finally {
+              setLoading(false);
+            }
+          });
+        });
+      }
+
       // Master controls
       const masterBackBtn = document.getElementById('masterBackBtn');
       if (masterBackBtn) {
@@ -1843,15 +1939,45 @@
       });
 
       document.querySelectorAll('[data-master-del-user]').forEach(btn => {
-        btn.addEventListener('click', async () => {
+        btn.addEventListener('click', () => {
           const uid = btn.dataset.masterDelUser;
           const u = state.masterUsers.find(x => x.id === uid);
-          setLoading(true, 'Menghapus akun...');
-          await sb.from('portal_users').delete().eq('id', uid);
-          if (u) await logActivity('Master', `Menghapus akun "${u.name}"`);
-          await loadMasterData();
-          showToast('Akun dihapus.');
-          setLoading(false);
+          const uName = u ? u.name : 'akun ini';
+          openModal(`
+            <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl text-slate-900 space-y-4">
+              <div class="text-center">
+                <div class="text-3xl mb-1">🗑️</div>
+                <h3 class="text-lg font-extrabold">Hapus Akun "${escapeHtml(uName)}"?</h3>
+                <p class="text-xs text-slate-500 mt-1">
+                  Semua diary, monster, foto, video, voice note, log aktivitas, dan file di Storage <strong>portal-media</strong> milik akun ini akan dihapus permanen.
+                </p>
+              </div>
+              <div class="grid grid-cols-1 gap-2">
+                <button id="confirmMasterDelBtn" class="w-full py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm transition">
+                  Ya, Hapus Permanen
+                </button>
+                <button id="cancelMasterDelBtn" class="w-full py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold transition">
+                  Batal
+                </button>
+              </div>
+            </div>
+          `);
+          document.getElementById('cancelMasterDelBtn').addEventListener('click', closeModal);
+          document.getElementById('confirmMasterDelBtn').addEventListener('click', async () => {
+            closeModal();
+            setLoading(true, 'Menghapus akun & semua file...');
+            try {
+              await purgeUserAccountCompletely(uid, u ? u.name : null);
+              await logActivity('Master', `Menghapus akun "${uName}" beserta seluruh file`);
+              await loadMasterData();
+              showToast(`Akun "${uName}" & seluruh filenya sudah dihapus permanen.`);
+            } catch (err) {
+              console.error(err);
+              showToast('Gagal menghapus akun.');
+            } finally {
+              setLoading(false);
+            }
+          });
         });
       });
     }
