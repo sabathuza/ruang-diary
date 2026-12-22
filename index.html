@@ -186,12 +186,41 @@
       'Hitung Kilat', 'Samakan Ikon', 'Labirin Kecil', 'Tangkap Bintang', 'Refleks Kilat'
     ];
 
-    const RELAX_SOUNDS = [
-      { id: 'rain', name: 'Hujan Lembut', icon: '🌧️', vol: 0 },
-      { id: 'waves', name: 'Ombak Pantai', icon: '🌊', vol: 0 },
-      { id: 'forest', name: 'Angin Hutan', icon: '🍃', vol: 0 },
-      { id: 'night', name: 'Malam Tenang', icon: '🌙', vol: 0 }
-    ];
+    const GITHUB_SOUNDS_API = 'https://api.github.com/repos/sabathuza/ruang-diary/contents/sounds';
+    const GITHUB_SOUNDS_RAW_BASE = 'https://sabathuza.github.io/ruang-diary/sounds/';
+
+    const relaxState = {
+      loaded: false,
+      loading: false,
+      error: '',
+      masterVol: 80,
+      sleepMinutes: 0, // 0, 15, 30, 60, 90
+      sleepSecondsLeft: 0,
+      sounds: [] // { id, name, icon, url, vol, audio }
+    };
+    let sleepIntervalId = null;
+
+    function autoSoundIcon(name) {
+      const n = String(name).toLowerCase();
+      if (n.includes('hujan') || n.includes('rain') || n.includes('gerimis') || n.includes('petir') || n.includes('thunder')) return '🌧️';
+      if (n.includes('ombak') || n.includes('wave') || n.includes('pantai') || n.includes('laut') || n.includes('ocean') || n.includes('sea')) return '🌊';
+      if (n.includes('api') || n.includes('fire') || n.includes('camp') || n.includes('unggun')) return '🔥';
+      if (n.includes('hutan') || n.includes('forest') || n.includes('daun') || n.includes('leaf') || n.includes('angin') || n.includes('wind')) return '🍃';
+      if (n.includes('burung') || n.includes('bird')) return '🐦';
+      if (n.includes('sungai') || n.includes('river') || n.includes('stream') || n.includes('air') || n.includes('water') || n.includes('airterjun')) return '💧';
+      if (n.includes('malam') || n.includes('night') || n.includes('jangkrik') || n.includes('cricket') || n.includes('owl')) return '🌙';
+      if (n.includes('kafe') || n.includes('cafe') || n.includes('coffee') || n.includes('kopi')) return '☕';
+      if (n.includes('piano') || n.includes('musik') || n.includes('melody') || n.includes('lullaby')) return '🎵';
+      return '🌿';
+    }
+
+    function autoSoundTitle(filename) {
+      return filename
+        .replace(/\.[^/.]+$/, '')
+        .replace(/[-_]+/g, ' ')
+        .trim()
+        .replace(/\b\w/g, c => c.toUpperCase());
+    }
 
     let sb = null;
     try {
@@ -226,66 +255,150 @@
       masterLogs: []
     };
 
-    // Procedural ambient audio (ringan, tanpa MP3)
-    let audioCtx = null;
-    const soundNodes = {};
+    // Suara Relaksasi otomatis dari repo GitHub sabathuza/ruang-diary/sounds/
+    async function loadRepoRelaxSounds(force = false) {
+      if ((relaxState.loaded && !force) || relaxState.loading) return;
+      relaxState.loading = true;
+      relaxState.error = '';
+      try {
+        const res = await fetch(GITHUB_SOUNDS_API, { cache: force ? 'no-cache' : 'default' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const items = await res.json();
+        const audioExts = /\.(mp3|wav|ogg|m4a|aac|flac|webm)$/i;
+        const files = (Array.isArray(items) ? items : []).filter(f => f.type === 'file' && audioExts.test(f.name));
 
-    function ensureAudioCtx() {
-      if (!audioCtx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) audioCtx = new AC();
-      }
-      if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume().catch(() => {});
+        // Preserve existing playing audio elements by id
+        const prevMap = new Map(relaxState.sounds.map(s => [s.id, s]));
+        relaxState.sounds = files.map(f => {
+          const id = f.name;
+          const prev = prevMap.get(id);
+          if (prev) return prev;
+          const url = f.download_url || (GITHUB_SOUNDS_RAW_BASE + encodeURIComponent(f.name));
+          const audio = new Audio();
+          audio.src = url;
+          audio.loop = true;
+          audio.preload = 'none';
+          audio.setAttribute('playsinline', '');
+          return {
+            id,
+            name: autoSoundTitle(f.name),
+            icon: autoSoundIcon(f.name),
+            url,
+            vol: 0,
+            audio
+          };
+        });
+        relaxState.loaded = true;
+        if (files.length === 0) {
+          relaxState.error = 'Folder sounds/ belum berisi file audio.';
+        }
+      } catch (err) {
+        console.warn('Relax sounds load error:', err);
+        relaxState.error = 'Daftar suara sedang tidak dapat dimuat.';
+      } finally {
+        relaxState.loading = false;
+        if (state.view === 'portal' && state.portalTab === 'play') render();
       }
     }
 
-    function setAmbientSoundVolume(soundId, percent) {
-      const s = RELAX_SOUNDS.find(x => x.id === soundId);
-      if (s) s.vol = percent;
-      if (!percent) {
-        if (soundNodes[soundId] && soundNodes[soundId].gain) {
-          soundNodes[soundId].gain.gain.value = 0;
+    function applyRelaxMediaSession() {
+      if (!('mediaSession' in navigator)) return;
+      const active = relaxState.sounds.filter(s => s.vol > 0);
+      if (active.length === 0) return;
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: active.length === 1 ? active[0].name : `${active.length} Suara Relaksasi`,
+          artist: 'Ruang Diary',
+          album: 'Suara Alam'
+        });
+        navigator.mediaSession.setActionHandler('pause', () => stopAllRelaxSounds());
+        navigator.mediaSession.setActionHandler('stop', () => stopAllRelaxSounds());
+        navigator.mediaSession.setActionHandler('play', () => {
+          relaxState.sounds.forEach(s => {
+            if (s.vol > 0) s.audio.play().catch(() => {});
+          });
+        });
+      } catch {}
+    }
+
+    function updateRelaxSoundVolume(soundId, percent, fadeFactor = 1) {
+      const s = relaxState.sounds.find(x => x.id === soundId);
+      if (!s) return;
+      s.vol = percent;
+      const finalVol = Math.max(0, Math.min(1, (percent / 100) * (relaxState.masterVol / 100) * fadeFactor));
+      s.audio.volume = finalVol;
+      if (percent > 0 && finalVol > 0) {
+        if (s.audio.paused) {
+          s.audio.play().catch(() => {});
         }
+        applyRelaxMediaSession();
+      } else if (percent === 0) {
+        s.audio.pause();
+      }
+    }
+
+    function applyMasterRelaxVolume(fadeFactor = 1) {
+      relaxState.sounds.forEach(s => {
+        if (s.vol > 0) {
+          s.audio.volume = Math.max(0, Math.min(1, (s.vol / 100) * (relaxState.masterVol / 100) * fadeFactor));
+        }
+      });
+    }
+
+    function stopAllRelaxSounds() {
+      relaxState.sounds.forEach(s => {
+        s.vol = 0;
+        try {
+          s.audio.pause();
+          s.audio.currentTime = 0;
+        } catch {}
+      });
+      if (sleepIntervalId) {
+        clearInterval(sleepIntervalId);
+        sleepIntervalId = null;
+      }
+      relaxState.sleepMinutes = 0;
+      relaxState.sleepSecondsLeft = 0;
+      if (state.view === 'portal' && state.portalTab === 'play') render();
+    }
+
+    function cycleRelaxSleepTimer() {
+      const steps = [0, 15, 30, 60, 90];
+      const nextIdx = (steps.indexOf(relaxState.sleepMinutes) + 1) % steps.length;
+      relaxState.sleepMinutes = steps[nextIdx];
+      if (sleepIntervalId) {
+        clearInterval(sleepIntervalId);
+        sleepIntervalId = null;
+      }
+      if (relaxState.sleepMinutes === 0) {
+        relaxState.sleepSecondsLeft = 0;
+        applyMasterRelaxVolume(1);
+        showToast('Sleep timer dimatikan.');
+        render();
         return;
       }
-      ensureAudioCtx();
-      if (!audioCtx) return;
-
-      if (!soundNodes[soundId]) {
-        const bufferSize = audioCtx.sampleRate * 2;
-        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-        const data = buffer.getChannelData(0);
-        let lastOut = 0;
-        for (let i = 0; i < bufferSize; i++) {
-          const white = Math.random() * 2 - 1;
-          if (soundId === 'rain') {
-            data[i] = white * 0.35;
-          } else {
-            data[i] = (lastOut + 0.02 * white) / 1.02;
-            lastOut = data[i];
-            data[i] *= 2.4;
-          }
+      relaxState.sleepSecondsLeft = relaxState.sleepMinutes * 60;
+      showToast(`Sleep timer aktif: ${relaxState.sleepMinutes} menit.`);
+      sleepIntervalId = setInterval(() => {
+        relaxState.sleepSecondsLeft -= 1;
+        const lbl = document.getElementById('sleepTimerLabel');
+        if (lbl) lbl.textContent = formatSleepCountdown(relaxState.sleepSecondsLeft);
+        if (relaxState.sleepSecondsLeft <= 8 && relaxState.sleepSecondsLeft > 0) {
+          applyMasterRelaxVolume(relaxState.sleepSecondsLeft / 8);
         }
-        const noise = audioCtx.createBufferSource();
-        noise.buffer = buffer;
-        noise.loop = true;
+        if (relaxState.sleepSecondsLeft <= 0) {
+          stopAllRelaxSounds();
+          showToast('Sleep timer selesai — suara dihentikan.');
+        }
+      }, 1000);
+      render();
+    }
 
-        const filter = audioCtx.createBiquadFilter();
-        filter.type = soundId === 'night' ? 'lowpass' : 'bandpass';
-        filter.frequency.value = soundId === 'rain' ? 1400 : (soundId === 'waves' ? 360 : (soundId === 'forest' ? 680 : 210));
-        filter.Q.value = 0.7;
-
-        const gain = audioCtx.createGain();
-        gain.gain.value = 0;
-
-        noise.connect(filter);
-        filter.connect(gain);
-        gain.connect(audioCtx.destination);
-        noise.start();
-        soundNodes[soundId] = { noise, filter, gain };
-      }
-      soundNodes[soundId].gain.gain.value = (percent / 100) * 0.16;
+    function formatSleepCountdown(sec) {
+      if (!sec || sec <= 0) return 'Off';
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
     }
 
     // =========================================================================
@@ -924,20 +1037,42 @@
                   </div>
                 </div>
 
-                <div class="glass-card rounded-3xl p-5">
-                  <h2 class="font-bold text-base mb-1">Suara Relaksasi Alam</h2>
-                  <p class="text-xs ${subText} mb-3">Suara latar lembut untuk bersantai.</p>
-                  <div class="space-y-3">
-                    ${RELAX_SOUNDS.map(s => `
-                      <div class="flex items-center gap-3">
-                        <span class="text-lg w-7 text-center">${s.icon}</span>
-                        <span class="text-xs font-semibold w-28">${s.name}</span>
-                        <input type="range" min="0" max="100" value="${s.vol}" data-sound-id="${s.id}"
-                          class="flex-1 accent-sky-500 cursor-pointer" />
-                        <span id="volLabel_${s.id}" class="text-[11px] font-mono w-9 text-right">${s.vol}%</span>
-                      </div>
-                    `).join('')}
+                <div class="glass-card rounded-3xl p-5 space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 class="font-bold text-base">Suara Relaksasi Alam</h2>
+                      <p class="text-xs ${subText}">Atur volume sesuai kenyamananmu.</p>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button id="sleepTimerBtn" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-black/10 hover:bg-black/15 transition">
+                        ⏰ <span id="sleepTimerLabel">${relaxState.sleepSecondsLeft > 0 ? formatSleepCountdown(relaxState.sleepSecondsLeft) : 'Off'}</span>
+                      </button>
+                      <button id="refreshSoundsBtn" title="Muat ulang daftar suara" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-black/10 hover:bg-black/15 transition">🔄</button>
+                      <button id="stopSoundsBtn" title="Hentikan semua" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-rose-500/20 text-rose-600 hover:bg-rose-500/30 transition">Stop</button>
+                    </div>
                   </div>
+
+                  <div class="flex items-center gap-3 pb-2 border-b border-black/10">
+                    <span class="text-xs font-bold w-24">🔊 Master</span>
+                    <input id="masterVolSlider" type="range" min="0" max="100" value="${relaxState.masterVol}" class="flex-1 accent-indigo-500 cursor-pointer" />
+                    <span id="masterVolLabel" class="text-[11px] font-mono w-9 text-right">${relaxState.masterVol}%</span>
+                  </div>
+
+                  ${relaxState.loading ? `<p class="text-xs ${subText} py-3 text-center">Memuat daftar suara...</p>` : ''}
+                  ${!relaxState.loading && relaxState.error ? `<p class="text-xs ${subText} py-3 text-center">${escapeHtml(relaxState.error)}</p>` : ''}
+                  ${!relaxState.loading && relaxState.sounds.length > 0 ? `
+                    <div class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                      ${relaxState.sounds.map(s => `
+                        <div class="flex items-center gap-2.5">
+                          <span class="text-base w-6 text-center shrink-0">${s.icon}</span>
+                          <span class="text-xs font-semibold w-28 truncate" title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</span>
+                          <input type="range" min="0" max="100" value="${s.vol}" data-sound-id="${escapeHtml(s.id)}"
+                            class="flex-1 accent-sky-500 cursor-pointer" />
+                          <span data-vol-label="${escapeHtml(s.id)}" class="text-[11px] font-mono w-9 text-right shrink-0">${s.vol}%</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
                 </div>
               </div>
             ` : ''}
@@ -1401,6 +1536,7 @@
         btn.addEventListener('click', () => {
           state.portalTab = btn.dataset.portalTab;
           render();
+          if (state.portalTab === 'play') loadRepoRelaxSounds(false);
         });
       });
 
@@ -1551,11 +1687,41 @@
         });
       });
 
+      const masterVolSlider = document.getElementById('masterVolSlider');
+      if (masterVolSlider) {
+        masterVolSlider.addEventListener('input', () => {
+          relaxState.masterVol = Number(masterVolSlider.value);
+          applyMasterRelaxVolume(1);
+          const lbl = document.getElementById('masterVolLabel');
+          if (lbl) lbl.textContent = relaxState.masterVol + '%';
+        });
+      }
+
+      const sleepTimerBtn = document.getElementById('sleepTimerBtn');
+      if (sleepTimerBtn) sleepTimerBtn.addEventListener('click', cycleRelaxSleepTimer);
+
+      const refreshSoundsBtn = document.getElementById('refreshSoundsBtn');
+      if (refreshSoundsBtn) {
+        refreshSoundsBtn.addEventListener('click', async () => {
+          await loadRepoRelaxSounds(true);
+          showToast('Daftar suara diperbarui.');
+        });
+      }
+
+      const stopSoundsBtn = document.getElementById('stopSoundsBtn');
+      if (stopSoundsBtn) {
+        stopSoundsBtn.addEventListener('click', () => {
+          stopAllRelaxSounds();
+          showToast('Semua suara dihentikan.');
+        });
+      }
+
       document.querySelectorAll('[data-sound-id]').forEach(slider => {
         slider.addEventListener('input', () => {
+          const id = slider.dataset.soundId;
           const val = Number(slider.value);
-          setAmbientSoundVolume(slider.dataset.soundId, val);
-          const lbl = document.getElementById('volLabel_' + slider.dataset.soundId);
+          updateRelaxSoundVolume(id, val, 1);
+          const lbl = Array.from(document.querySelectorAll('[data-vol-label]')).find(el => el.dataset.volLabel === id);
           if (lbl) lbl.textContent = val + '%';
         });
       });
