@@ -208,7 +208,7 @@
     // Ganti PIN Master ini sebelum dipublikasikan ke orang lain
     const MASTER_NAME = 'master';
     const MASTER_PIN = '1312611';
-    const APP_VERSION = 'v11';
+    const APP_VERSION = 'v13';
     const HARVEST_TARGET_TAPS = 65;
     const HARVEST_TIME_SEC = 10;
     const HARVEST_REWARD_COINS = 100;
@@ -220,18 +220,18 @@
     function getStarterHero(gender) {
       if (gender === 'male') {
         return {
-          id: 'starter_ufo',
-          name: 'UFO Penjelajah',
-          emoji: '🛸',
-          image_url: 'https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f6f8.svg',
+          id: 'starter_male_gif',
+          name: 'Jamur Kristal',
+          emoji: '🍄',
+          image_url: 'https://sabathuza.github.io/ruang-diary/monster.gif',
           isStarter: true
         };
       }
       return {
-        id: 'starter_peri',
-        name: 'Peri Cahaya',
-        emoji: '🧚',
-        image_url: 'https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f9da.svg',
+        id: 'starter_female_gif',
+        name: 'Awan Ajaib',
+        emoji: '☁️',
+        image_url: 'https://sabathuza.github.io/ruang-diary/awan.gif',
         isStarter: true
       };
     }
@@ -939,7 +939,7 @@
 
       const starter = state.currentUser ? getStarterHero(state.currentUser.gender) : null;
       const fullPool = [
-        ...(starter ? [{ id: starter.id, img: null, emoji: starter.emoji }] : []),
+        ...(starter ? [{ id: starter.id, img: starter.image_url, emoji: starter.emoji }] : []),
         ...state.monsters.map(m => ({ id: m.id, img: m.image_url, emoji: null }))
       ];
       const maxShow = Math.max(1, Math.min(state.floatingMonstersCount || 1, fullPool.length, MAX_FLOATING_MONSTERS));
@@ -970,6 +970,16 @@
           img.style.width = baseSize + 'px';
           img.style.height = baseSize + 'px';
           img.style.objectFit = 'contain';
+          img.style.mixBlendMode = 'multiply';
+          img.style.filter = 'drop-shadow(0 6px 10px rgba(15, 23, 42, 0.14))';
+          if (item.emoji) {
+            img.onerror = () => {
+              el.innerHTML = '';
+              el.style.fontSize = (baseSize - 8) + 'px';
+              el.style.lineHeight = '1';
+              el.textContent = item.emoji;
+            };
+          }
           el.appendChild(img);
         } else {
           el.style.fontSize = (baseSize - 8) + 'px';
@@ -1374,8 +1384,8 @@
                 <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
                   <div class="glass-card rounded-3xl p-4 flex flex-col items-center text-center relative ring-2 ${activeArenaHero.id === starterHero.id ? (isFemale ? 'ring-pink-400' : 'ring-sky-500') : 'ring-transparent'}">
                     <span class="absolute top-2.5 left-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${isFemale ? 'bg-pink-100 text-pink-700' : 'bg-sky-100 text-sky-800'}">BAWAAN</span>
-                    <div class="w-24 h-24 mt-5 rounded-2xl bg-black/5 flex items-center justify-center text-5xl">
-                      ${starterHero.emoji}
+                    <div class="w-24 h-24 mt-5 rounded-2xl bg-black/5 flex items-center justify-center overflow-hidden p-1">
+                      <img src="${starterHero.image_url}" alt="${escapeHtml(starterHero.name)}" class="w-full h-full object-contain" style="mix-blend-mode: multiply;" onerror="this.outerHTML='<span class=\'text-5xl\'>${starterHero.emoji}</span>'" />
                     </div>
                     <h3 class="font-bold text-sm mt-3 leading-tight">${escapeHtml(starterHero.name)}</h3>
                     <button data-pick-arena-hero="${starterHero.id}" class="mt-2 px-2.5 py-1 rounded-xl text-[10px] font-bold transition ${activeArenaHero.id === starterHero.id ? 'bg-emerald-500 text-white' : 'bg-black/10 hover:bg-black/15'}">
